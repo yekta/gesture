@@ -143,11 +143,19 @@ struct WelcomeView: View {
     private var ready: some View {
         VStack(spacing: 22) {
             Spacer()
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: model.hasAccess ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .font(.system(size: 52))
-                .foregroundStyle(.green)
-            StepTitle(title: "You're all set", detail: "Gesture lives in the menu bar. Click it there to change your gestures.")
+                .foregroundStyle(model.hasAccess ? .green : .orange)
+            StepTitle(
+                title: model.hasAccess ? "You're all set" : "Almost there",
+                detail: model.hasAccess ? "Gesture lives in the menu bar. Click it there to change your gestures." : "Your gestures start working once you give Gesture access."
+            )
             Form {
+                if !model.hasAccess {
+                    LabeledContent("Access to press shortcuts") {
+                        Button("Show Me How") { step = .access }
+                    }
+                }
                 Toggle("Open at login", isOn: Binding(get: { model.launchesAtLogin }, set: { model.setLaunchAtLogin($0) }))
                 CommandLineRow(model: model)
                 if !model.conflicts.isEmpty {
