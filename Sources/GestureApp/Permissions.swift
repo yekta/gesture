@@ -15,11 +15,6 @@ enum Permissions {
     }
 
     @MainActor
-    static func openAutomation() {
-        open("Privacy_Automation")
-    }
-
-    @MainActor
     private static func open(_ pane: String) {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
         NSWorkspace.shared.open(url)
@@ -29,21 +24,5 @@ enum Permissions {
     static func openTrackpadSettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.Trackpad-Settings.extension") else { return }
         NSWorkspace.shared.open(url)
-    }
-
-    /// Whether Gesture may ask Finder to empty the Trash. Nil when macOS hasn't asked the user yet.
-    /// With `asks`, it asks, and this waits for the answer.
-    static func finderAccess(asks: Bool) async -> Bool? {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                let finder = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder")
-                let status = AEDeterminePermissionToAutomateTarget(finder.aeDesc, typeWildCard, typeWildCard, asks)
-                switch status {
-                case noErr: continuation.resume(returning: true)
-                case OSStatus(errAEEventNotPermitted): continuation.resume(returning: false)
-                default: continuation.resume(returning: nil)
-                }
-            }
-        }
     }
 }

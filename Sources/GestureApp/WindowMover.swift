@@ -95,7 +95,9 @@ final class WindowMover {
     }
 }
 
-private extension AXUIElement {
+extension AXUIElement {
+    var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }
+
     func value<Value>(_ attribute: String) -> Value? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(self, attribute as CFString, &value) == .success else { return nil }

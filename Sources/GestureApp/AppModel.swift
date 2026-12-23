@@ -21,8 +21,6 @@ final class AppModel {
     var actionError: String?
 
     private(set) var hasAccess = Permissions.hasAccessibility
-    /// Whether Finder does what Gesture asks. Nil until macOS has asked the user.
-    private(set) var hasFinderAccess: Bool?
     private(set) var isBetterTouchToolRunning = false
     private(set) var conflicts: [SystemGesture] = []
     private(set) var trackpads = 0
@@ -89,10 +87,6 @@ final class AppModel {
         isBetterTouchToolRunning && !config.settings.runsWithBetterTouchTool
     }
 
-    var needsFinderAccess: Bool {
-        config.gestures.contains { $0.enabled && $0.actions.contains(.system(.emptyTrash)) }
-    }
-
     /// Looks at what can change outside of Gesture.
     private func refresh() {
         let access = Permissions.hasAccessibility
@@ -106,7 +100,6 @@ final class AppModel {
             app.bundleIdentifier.map { bundleIDs.contains($0.lowercased()) } ?? false
         })
         set(\.conflicts, SystemGesture.conflicts(with: config.active))
-        if needsFinderAccess, hasFinderAccess != true { refreshFinderAccess() }
         guard state != old else { return }
         updateEngine()
         onChange?()
@@ -116,22 +109,6 @@ final class AppModel {
     private func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<AppModel, Value>, _ value: Value) {
         guard self[keyPath: path] != value else { return }
         self[keyPath: path] = value
-    }
-
-    private func refreshFinderAccess() {
-        Task {
-            let access = await Permissions.finderAccess(asks: false)
-            set(\.hasFinderAccess, access)
-        }
-    }
-
-    /// Asks macOS to ask the user, or opens System Settings once they have said no.
-    func requestFinderAccess() {
-        guard hasFinderAccess != false else {
-            Permissions.openAutomation()
-            return
-        }
-        Task { hasFinderAccess = await Permissions.finderAccess(asks: true) }
     }
 
     func quitBetterTouchTool() {
@@ -174,7 +151,6 @@ final class AppModel {
         guard new != config else { return }
         config = new
         set(\.conflicts, SystemGesture.conflicts(with: config.active))
-        if needsFinderAccess { refreshFinderAccess() }
         updateEngine()
         onChange?()
     }
@@ -282,10 +258,9 @@ final class AppModel {
     // MARK: The command line
 
     var status: AppStatus {
-        var permissions = [
+        let permissions = [
             AppStatus.Permission(name: AccessGuide.name, reason: "To press shortcuts, move windows and take clicks.", isAllowed: hasAccess, isNeeded: true),
         ]
-        permissions.append(.init(name: "Automation of Finder", reason: "To empty the Trash.", isAllowed: hasFinderAccess == true, isNeeded: needsFinderAccess))
         return AppStatus(
             version: Updater.currentVersion, state: state, permissions: permissions, trackpads: trackpads,
             secondsSinceLastTouch: engine.secondsSinceLastTouch, launchesAtLogin: launchesAtLogin,

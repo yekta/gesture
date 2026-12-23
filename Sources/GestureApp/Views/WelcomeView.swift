@@ -163,11 +163,6 @@ struct WelcomeView: View {
                         Button("Turn Them Off…", action: Permissions.openTrackpadSettings)
                     }
                 }
-                if model.needsFinderAccess, model.hasFinderAccess != true {
-                    LabeledContent("Emptying the Trash needs your OK") {
-                        Button("Allow…", action: model.requestFinderAccess)
-                    }
-                }
             }
             .formStyle(.grouped)
             .scrollDisabled(true)

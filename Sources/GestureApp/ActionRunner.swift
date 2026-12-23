@@ -150,9 +150,7 @@ final class ActionRunner {
         case .playPause: pressMediaKey(16)
         case .nextTrack: pressMediaKey(17)
         case .previousTrack: pressMediaKey(18)
-        case .emptyTrash:
-            // Finder says it can't when there is nothing in it.
-            try await Self.execute("/usr/bin/osascript", ["-e", "tell application \"Finder\" to if (count items of trash) > 0 then empty trash"])
+        case .emptyTrash: try emptyTrash()
         case .darkMode:
             guard GSToggleDarkMode() else { throw GestureError("This macOS doesn't let Gesture switch dark mode.") }
         case .lockScreen: press(KeyCombo(keyCode: 12, modifiers: [.control, .command]))
@@ -160,6 +158,28 @@ final class ActionRunner {
         case .screenSaver:
             try await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app"), configuration: NSWorkspace.OpenConfiguration())
         }
+    }
+
+    /// Chooses Finder's own menu item, so that Finder asks first, unless its settings say not to.
+    private func emptyTrash() throws {
+        guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
+            throw GestureError("Finder isn't running.")
+        }
+        let element = AXUIElementCreateApplication(finder.processIdentifier)
+        AXUIElementSetMessagingTimeout(element, 1)
+        guard let bar: AXUIElement = element.value(kAXMenuBarAttribute) else {
+            throw GestureError("Finder's menu can't be reached.")
+        }
+        // Its name is in the user's language, its shortcut always ⇧⌘⌫. The Apple menu is the first.
+        let items = bar.children.dropFirst().prefix(1).flatMap { $0.children.flatMap(\.children) }
+        let item = items.first { item in
+            let key: Int? = item.value(kAXMenuItemCmdVirtualKeyAttribute), modifiers: Int? = item.value(kAXMenuItemCmdModifiersAttribute)
+            return key == 51 && modifiers == Int(AXMenuItemModifiers.shift.rawValue)
+        }
+        guard let item else { throw GestureError("Finder's Empty Trash can't be found in its menu.") }
+        // It is off when there is nothing in the Trash.
+        guard item.value(kAXEnabledAttribute) == true else { return }
+        AXUIElementPerformAction(item, kAXPressAction as CFString)
     }
 
     private func notifyDock(_ name: String) throws {

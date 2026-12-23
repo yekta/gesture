@@ -29,7 +29,9 @@ file on a Mac's disk. `scripts/build-app.sh` gives them their names.
   lock, and the app watches it. `GESTURE_HOME` moves the folder, for trying things out.
 - `Recognizer.swift`: frames of touches in, gestures out, in millimeters, so that every trackpad
   feels the same. It looks only for the gestures in use: a tap waits for a second one only when
-  there is a double tap.
+  there is a double tap. A hand holding the Mac by its sides isn't fingers. It also says when apps
+  must not scroll, from the first fingers that may be a gesture.
+- `ScrollGate.swift`: which scroll events reach the apps then, so that they always get whole scrolls.
 - `SimulatedTouches.swift`: the touches of a hand doing each gesture, for the tests and for
   `gesture perform`.
 - `BetterTouchTool.swift`: reads BetterTouchTool's gestures from a copy of its database, or from an
@@ -42,13 +44,12 @@ file on a Mac's disk. `scripts/build-app.sh` gives them their names.
 ### Sources/GestureApp
 
 - `TrackpadEngine.swift`: the touches of every trackpad, on the framework's thread, and an event
-  tap for the trackpad's clicks on a thread of its own, which keeps the clicks that are gestures
-  from the apps.
+  tap for the trackpad's clicks and scrolling on a thread of its own, which keeps those that are
+  gestures from the apps.
 - `ActionRunner.swift`, `WindowMover.swift`: do the actions. Windows move through Accessibility.
 - `AppModel.swift`: the state all views and the command show. What can change outside of the app,
   like Accessibility access, is looked at every second.
-- `Permissions.swift`: Accessibility, which all of it needs, and controlling Finder, which only
-  emptying the Trash does.
+- `Permissions.swift`: Accessibility, which is all it needs.
 - `CommandLineTool.swift`: links the command into `/opt/homebrew/bin` or `/usr/local/bin`, only
   when the app is in Applications.
 - `ControlHandler.swift`: answers the command.

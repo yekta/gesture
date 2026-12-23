@@ -26,6 +26,7 @@ enum Help {
                                        down, home, end, pageup, pagedown. Modifiers: cmd, shift, opt, ctrl, fn.
           --window left-half           Moves, resizes or closes the window in front.
           --system mission-control     Controls the Mac: Mission Control, sound, playback, the Trash…
+                                       empty-trash asks first, as Finder does.
           --click middle               left, right, middle or double.
           --open Safari                Opens an app (name or bundle identifier), a file or folder, or a URL.
           --type "text"                Types text.

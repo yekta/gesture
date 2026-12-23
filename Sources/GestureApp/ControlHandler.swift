@@ -51,11 +51,7 @@ final class ControlHandler {
             if let page = request.value.flatMap(AppModel.Page.init(rawValue:)) { model.page = page }
             actions.showWindow()
         case .allow:
-            if !model.hasAccess {
-                Permissions.requestAccessibility()
-            } else if model.needsFinderAccess, model.hasFinderAccess != true {
-                model.requestFinderAccess()
-            }
+            if !model.hasAccess { Permissions.requestAccessibility() }
         case .launchAtLogin:
             model.setLaunchAtLogin(request.value != "off")
             if let error = model.loginItemError { throw GestureError(error) }
