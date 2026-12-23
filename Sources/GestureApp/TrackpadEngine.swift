@@ -3,15 +3,13 @@ import CMultitouch
 import GestureCore
 
 /// Reads every trackpad's touches, on the thread macOS gives them on, and says on the main thread
-/// what gestures they are. Presses of the trackpad come from an event tap on a thread of its own,
-/// which keeps the clicks that are gestures from the apps.
+/// what gestures they are. An event tap on a thread of its own gives the trackpad's clicks, and
+/// keeps the clicks and the scrolling that are gestures from the apps.
 final class TrackpadEngine: @unchecked Sendable {
     static let shared = TrackpadEngine()
 
     /// Marks the clicks Gesture makes itself.
     static let marker: Int64 = 0x6765_7374
-    /// A press covers more than a finger does. Palms aren't fingers.
-    private static let palmAxis: Float = 30
     /// A trackpad with tap to click may click for the finger that tapped beside resting ones.
     private static let restTapClickTime = 0.25
 
@@ -29,6 +27,7 @@ final class TrackpadEngine: @unchecked Sendable {
     private var hasGesture = false
     private var restTapTime = -Double.infinity
     private var isTakingClick = false
+    private var scrollGate = ScrollGate()
     private var plannedDeadline: Double?
 
     // Used on the main thread only.
@@ -140,21 +139,22 @@ final class TrackpadEngine: @unchecked Sendable {
         guard let surface = recognizers[key]?.surface else { return }
         let time = now
         let fingers = touches.compactMap { touch -> Touch? in
-            guard (MTTouchStateMaking...MTTouchStateTouching).contains(Int(touch.state)),
-                  touch.majorAxis <= Self.palmAxis else { return nil }
+            guard (MTTouchStateMaking...MTTouchStateTouching).contains(Int(touch.state)) else { return nil }
             return Touch(
                 id: Int(touch.identifier),
                 x: Double(touch.normalized.position.x) * surface.width,
-                y: Double(touch.normalized.position.y) * surface.height
+                y: Double(touch.normalized.position.y) * surface.height,
+                size: Double(touch.majorAxis)
             )
         }
         if !fingers.isEmpty { lastTouch = time }
         deliver(recognizers[key]?.handle(fingers, at: time) ?? [])
-        if fingersAreDown, fingers.isEmpty, hasGesture {
+        let areDown = recognizers.values.contains { $0.count > 0 }
+        if fingersAreDown, !areDown, hasGesture {
             hasGesture = false
             DispatchQueue.main.async { self.onFingersUp?() }
         }
-        fingersAreDown = !fingers.isEmpty
+        fingersAreDown = areDown
         planAdvance()
     }
 
@@ -189,7 +189,7 @@ final class TrackpadEngine: @unchecked Sendable {
         }
     }
 
-    // MARK: Clicks
+    // MARK: Clicks and scrolling
 
     var isReadingClicks: Bool { clickTap != nil }
 
@@ -198,7 +198,7 @@ final class TrackpadEngine: @unchecked Sendable {
         guard clickTap == nil else { return }
         let types: [CGEventType] = [
             .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
-            .otherMouseDown, .otherMouseUp, .otherMouseDragged,
+            .otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel,
         ]
         let mask = types.reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
         let callback: CGEventTapCallBack = { _, type, event, _ in
@@ -222,6 +222,7 @@ final class TrackpadEngine: @unchecked Sendable {
             if let clickTap { CGEvent.tapEnable(tap: clickTap, enable: true) }
             return false
         }
+        guard type != .scrollWheel else { return handleScroll(event) }
         guard event.getIntegerValueField(.eventSourceUserData) != Self.marker else { return false }
         lock.lock()
         defer { lock.unlock() }
@@ -249,6 +250,32 @@ final class TrackpadEngine: @unchecked Sendable {
         return isTakingClick
     }
 
+    /// Returns whether the apps don't get this scroll. One they saw begin is made to end instead.
+    private func handleScroll(_ event: CGEvent) -> Bool {
+        // What other programs post, like a smoothed mouse wheel, isn't the trackpad's.
+        guard event.getIntegerValueField(.eventSourceUnixProcessID) == 0,
+              let phase = ScrollGate.Phase(rawValue: event.getIntegerValueField(.scrollWheelEventScrollPhase)),
+              let momentum = ScrollGate.Momentum(rawValue: event.getIntegerValueField(.scrollWheelEventMomentumPhase)) else { return false }
+        let verdict = lock.withLock {
+            scrollGate.judge(phase: phase, momentum: momentum, isHeld: recognizers.values.contains(where: \.holdsScroll))
+        }
+        switch verdict {
+        case .pass:
+            return false
+        case .drop:
+            return true
+        case .become(let phase):
+            if phase != .began { event.stopScrolling() }
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase.rawValue)
+            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 0)
+        case .endMomentum:
+            event.stopScrolling()
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 0)
+            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: ScrollGate.Momentum.ended.rawValue)
+        }
+        return false
+    }
+
     // MARK: Trying a gesture
 
     /// Does `gesture` as a hand would, and returns what it was recognized as.
@@ -267,6 +294,16 @@ final class TrackpadEngine: @unchecked Sendable {
             }
         }
         return found + recognizer.advance(to: (steps.last?.time ?? 0) + 5)
+    }
+}
+
+private extension CGEvent {
+    func stopScrolling() {
+        let distances: [CGEventField] = [
+            .scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis1,
+            .scrollWheelEventFixedPtDeltaAxis2, .scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2,
+        ]
+        for field in distances { setIntegerValueField(field, value: 0) }
     }
 }
 

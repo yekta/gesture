@@ -150,4 +150,83 @@ final class RecognizerTests: XCTestCase {
         XCTAssertEqual(play(steps, interest: [.swipe(3, .left)]), [.swipe(3, .left)])
         XCTAssertEqual(play(steps, interest: [.swipe(3, .left)], settings: settings), [])
     }
+
+    /// A hand holding the Mac by its sides reaches onto the trackpad's edges.
+    func testHandsAtTheEdgesAreNotFingers() {
+        let hands = [Touch(id: 90, x: 0.5, y: 63, size: 13), Touch(id: 91, x: 153, y: 42, size: 21)]
+        for gesture in Gesture.all where gesture.fingers >= 2 {
+            let steps = SimulatedTouches(gesture, surface: surface).steps.map { time, step -> (time: Double, step: SimulatedTouches.Step) in
+                guard case .touches(let touches) = step else { return (time, step) }
+                return (time, .touches(touches + hands))
+            }
+            XCTAssertEqual(play([(-1, .touches(hands))] + steps, interest: Set(Gesture.all)), [gesture], gesture.rawValue)
+        }
+        let finger = Touch(id: 1, x: 75, y: 60)
+        XCTAssertEqual(play(frames([
+            (0, [hands[0]]), (1, [hands[0], finger]), (1.1, [hands[0]]), (1.5, [hands[0], finger]), (1.55, [finger]), (1.6, []),
+        ]), interest: [.restTap(1, .right), .restTap(1, .left), .tap(2)]), [])
+    }
+
+    // MARK: Scrolling
+
+    /// Whether scrolling is held after each frame.
+    private func holds(_ steps: [(time: Double, step: SimulatedTouches.Step)], interest: Set<Gesture>) -> [Bool] {
+        var recognizer = Recognizer(surface: surface, interest: interest)
+        return steps.compactMap { time, step in
+            guard case .touches(let touches) = step else { return nil }
+            _ = recognizer.handle(touches, at: time)
+            return recognizer.holdsScroll
+        }
+    }
+
+    func testAGestureHoldsScrollingFromItsFirstFingersToAfterItsLast() {
+        for gesture in [Gesture.swipe(3, .up), .swipe(4, .left), .edgeSwipe(.top), .edgeSwipe(.bottom)] {
+            let steps = SimulatedTouches(gesture, surface: surface).steps
+            let landed = steps.firstIndex { step in
+                guard case .touches(let touches) = step.step else { return false }
+                return touches.count >= min(3, gesture.fingers)
+            }
+            XCTAssertFalse(holds(steps, interest: [gesture])[landed!...].contains(false), gesture.rawValue)
+            XCTAssertFalse(holds(steps, interest: []).contains(true), gesture.rawValue)
+        }
+    }
+
+    func testScrollingIsLeftAlone() {
+        let mine: Set<Gesture> = [.swipe(3, .up), .tap(3), .restTap(1, .right), .edgeSwipe(.bottom)]
+        func scroll(from y: Double, by step: Double, beside others: [Touch] = []) -> [(time: Double, step: SimulatedTouches.Step)] {
+            frames((0..<40).map { frame in
+                (Double(frame) * 0.008, [1, 2].map { Touch(id: $0, x: 50 + 20 * Double($0), y: y + step * Double(frame)) } + others)
+            })
+        }
+        XCTAssertFalse(holds(scroll(from: 30, by: 0.8), interest: mine).contains(true))
+        // Beside a resting thumb, and downward from the bottom edge, once that is clear.
+        XCTAssertEqual(holds(scroll(from: 30, by: 0.8, beside: [Touch(id: 3, x: 60, y: 20)]), interest: mine).last, false)
+        XCTAssertEqual(holds(frames((0..<40).map { frame in
+            (Double(frame) * 0.008, [1, 2].map { Touch(id: $0, x: 40 + 20 * Double($0) + Double(frame), y: 5) })
+        }), interest: mine).last, false)
+        // A third finger that joins a scroll under way.
+        let joined = scroll(from: 30, by: 0.8).enumerated().map { index, step -> (time: Double, step: SimulatedTouches.Step) in
+            guard index >= 25, case .touches(let touches) = step.step else { return step }
+            return (step.time, .touches(touches + [Touch(id: 3, x: 110, y: 40)]))
+        }
+        XCTAssertFalse(holds(joined, interest: mine).contains(true))
+    }
+
+    func testAppsGetWholeScrolls() {
+        typealias Event = (phase: ScrollGate.Phase, momentum: ScrollGate.Momentum, isHeld: Bool)
+        func judge(_ events: [Event]) -> [ScrollGate.Verdict] {
+            var gate = ScrollGate()
+            return events.map { gate.judge(phase: $0.phase, momentum: $0.momentum, isHeld: $0.isHeld) }
+        }
+        XCTAssertEqual(judge([(.began, .none, false), (.changed, .none, false), (.ended, .none, false), (.none, .began, false), (.none, .ended, false)]),
+                       [.pass, .pass, .pass, .pass, .pass])
+        XCTAssertEqual(judge([(.mayBegin, .none, true), (.began, .none, true), (.changed, .none, true), (.ended, .none, true), (.none, .began, true)]),
+                       [.drop, .drop, .drop, .drop, .drop])
+        XCTAssertEqual(judge([(.began, .none, false), (.changed, .none, true), (.changed, .none, true), (.ended, .none, true)]),
+                       [.pass, .become(.ended), .drop, .drop])
+        XCTAssertEqual(judge([(.mayBegin, .none, false), (.began, .none, true)]), [.pass, .become(.cancelled)])
+        XCTAssertEqual(judge([(.began, .none, true), (.changed, .none, false), (.changed, .none, false), (.ended, .none, false)]),
+                       [.drop, .become(.began), .pass, .pass])
+        XCTAssertEqual(judge([(.none, .none, true)]), [.pass])
+    }
 }

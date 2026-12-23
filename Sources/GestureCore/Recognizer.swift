@@ -5,11 +5,14 @@ public struct Touch: Hashable, Sendable {
     public var id: Int
     public var x: Double
     public var y: Double
+    /// How long the spot it covers is. A fingertip's is about 9.
+    public var size: Double
 
-    public init(id: Int, x: Double, y: Double) {
+    public init(id: Int, x: Double, y: Double, size: Double = 9) {
         self.id = id
         self.x = x
         self.y = y
+        self.size = size
     }
 }
 
@@ -43,6 +46,12 @@ public struct Recognizer: Sendable {
     /// A swipe's distance is measured over this much time, so that slow drifting isn't one.
     private static let swipeWindow = 0.4
     private static let edgeWidth = 7.0
+    /// A palm covers more than this. Near an edge, so does less of a hand: one holding the Mac by
+    /// its side reaches onto the trackpad for as long as it is there.
+    private static let palmSize = 30.0
+    private static let handWidth = 10.0
+    private static let landingHandSize = 12.0
+    private static let handSize = 14.0
 
     private struct Finger {
         let id: Int
@@ -69,6 +78,16 @@ public struct Recognizer: Sendable {
     /// A click held back until it is known whether the fingers move.
     private var press: (count: Int, origins: [Int: Touch])?
     private var firstTap: (count: Int, deadline: Double)?
+    /// Touches that aren't fingers, until they lift.
+    private var hands: Set<Int> = []
+
+    /// Whether what the fingers do scrolls the app under the pointer, as far as is known.
+    private enum Scroll { case free, held, released }
+    private var scroll = Scroll.free
+
+    /// Whether the fingers are doing a gesture, or may be, so that apps must not scroll with them.
+    /// It stays so after they lift, for the scroll's momentum, until the next touch.
+    public var holdsScroll: Bool { scroll == .held }
 
     public init(surface: Surface, interest: Set<Gesture> = [], settings: Settings = Settings()) {
         self.surface = surface
@@ -83,6 +102,7 @@ public struct Recognizer: Sendable {
 
     public mutating func handle(_ touches: [Touch], at time: Double) -> [Gesture] {
         var found = advance(to: time)
+        let touches = withoutHands(touches, at: time)
         let ids = Set(touches.map(\.id))
         let gone = fingers.values.filter { !ids.contains($0.id) }.sorted { $0.id < $1.id }
         let new = touches.filter { fingers[$0.id] == nil }
@@ -110,7 +130,10 @@ public struct Recognizer: Sendable {
         }
 
         if !new.isEmpty {
-            if fingers.isEmpty, lifted.isEmpty { startTime = time }
+            if fingers.isEmpty, lifted.isEmpty {
+                startTime = time
+                scroll = .free
+            }
             let others = fingers.mapValues(\.now)
             for touch in new {
                 fingers[touch.id] = Finger(id: touch.id, start: touch, startTime: time, now: touch, others: others)
@@ -125,6 +148,7 @@ public struct Recognizer: Sendable {
         }
         trail.append((time, fingers.mapValues(\.now)))
         trail.removeAll { $0.time < time - Self.swipeWindow }
+        updateScroll(hasLanded: !new.isEmpty, at: time)
 
         guard fingers.isEmpty else {
             if let press {
@@ -195,6 +219,81 @@ public struct Recognizer: Sendable {
         var found: [Gesture] = []
         fire(.click(press.count), &found)
         return found
+    }
+
+    // MARK: Hands and scrolling
+
+    private mutating func withoutHands(_ touches: [Touch], at time: Double) -> [Touch] {
+        hands.formIntersection(touches.map(\.id))
+        for touch in touches where !hands.contains(touch.id) && isHand(touch) {
+            hands.insert(touch.id)
+            guard fingers.removeValue(forKey: touch.id) != nil else { continue }
+            // It never was a finger, so nothing lifted either.
+            countTime = time
+            origins = fingers.mapValues(\.now)
+            trail = []
+            guard fingers.isEmpty else { continue }
+            lifted = []
+            use = .nothing
+            press = nil
+        }
+        return touches.filter { !hands.contains($0.id) }
+    }
+
+    private func isHand(_ touch: Touch) -> Bool {
+        guard touch.size <= Self.palmSize else { return true }
+        let start = fingers[touch.id]?.start
+        guard Edge.allCases.contains(where: { inset(from: $0, start ?? touch) <= Self.handWidth }) else { return false }
+        return touch.size >= (start == nil ? Self.landingHandSize : Self.handSize)
+    }
+
+    private mutating func updateScroll(hasLanded: Bool, at time: Double) {
+        guard !fingers.isEmpty else { return }
+        if hasLanded, scroll != .held, mayBeGesture(at: time) { scroll = .held }
+        guard scroll == .held, use != .other, isScroll(at: time) else { return }
+        scroll = .released
+    }
+
+    private func mayBeGesture(at time: Double) -> Bool {
+        let count = fingers.count
+        guard count >= 3 else { return count == 2 && edgeOfBoth != nil }
+        // A finger set down while others scroll doesn't stop them.
+        let isScrolling = fingers.values.contains { time - $0.startTime > 0.15 && $0.drift > 5 }
+        return !isScrolling && interest.contains { $0.fingers >= count }
+    }
+
+    /// Whether the fingers turn out to scroll after all.
+    private func isScroll(at time: Double) -> Bool {
+        if fingers.count >= 3 {
+            // Two scroll beside a thumb that rests.
+            let drifts = fingers.values.map(\.drift)
+            return (drifts.max() ?? 0) >= 8 && (drifts.min() ?? 0) < 1.5
+        }
+        guard fingers.count == 2 else { return false }
+        let start = lifted.isEmpty ? fingers.mapValues(\.start) : origins
+        let moves = fingers.values.map { finger in
+            (x: finger.now.x - (start[finger.id]?.x ?? finger.now.x), y: finger.now.y - (start[finger.id]?.y ?? finger.now.y))
+        }
+        let x = moves.map(\.x).reduce(0, +) / 2, y = moves.map(\.y).reduce(0, +) / 2
+        // The others lifted, and these went on by themselves.
+        guard lifted.isEmpty else { return time - countTime > 0.12 && hypot(x, y) >= 8 }
+        guard hypot(x, y) >= 5 else { return false }
+        let inward: Double
+        switch edgeOfBoth {
+        case .top: inward = -y
+        case .bottom: inward = y
+        case .left: inward = x
+        case .right: inward = -x
+        case nil: return true
+        }
+        return inward < 0.6 * hypot(x, y)
+    }
+
+    /// The edge two fingers landed at, if coming in from it is a gesture.
+    private var edgeOfBoth: Edge? {
+        Edge.allCases.first { edge in
+            interest.contains(.edgeSwipe(edge)) && fingers.values.allSatisfy { inset(from: edge, $0.start) <= Self.edgeWidth }
+        }
     }
 
     // MARK: Taps
@@ -292,9 +391,7 @@ public struct Recognizer: Sendable {
     }
 
     private func edgeSwipe() -> Gesture? {
-        guard let edge = Edge.allCases.first(where: { edge in
-            interest.contains(.edgeSwipe(edge)) && fingers.values.allSatisfy { inset(from: edge, $0.start) <= Self.edgeWidth }
-        }) else { return nil }
+        guard let edge = edgeOfBoth else { return nil }
         let inward: Direction
         switch edge {
         case .top: inward = .down
@@ -372,6 +469,7 @@ public struct Recognizer: Sendable {
     private mutating func fire(_ gesture: Gesture, _ found: inout [Gesture]) {
         flushFirstTap(&found)
         use = .other
+        if gesture.fingers >= 2 { scroll = .held }
         found.append(gesture)
     }
 
