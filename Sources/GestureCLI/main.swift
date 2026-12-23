@@ -288,7 +288,7 @@ struct CLI {
         switch state {
         case .working: return "gestures work"
         case .paused: return "paused. Run: gesture resume"
-        case .needsAccessibility: return "needs Accessibility access. Run: gesture permissions allow"
+        case .needsAccessibility: return "needs access to press shortcuts and move windows. Run: gesture permissions allow"
         case .waitingForBetterTouchTool: return "waits for BetterTouchTool to quit. Run: gesture quit-bettertouchtool"
         case .noTrackpad: return "no trackpad is connected"
         }
@@ -304,7 +304,12 @@ struct CLI {
         printTable(status.permissions.map { [$0.name, $0.isAllowed ? "allowed" : $0.isNeeded ? "NOT ALLOWED" : "not needed now", $0.reason] })
         let missing = status.permissions.filter { $0.isNeeded && !$0.isAllowed }
         guard word != nil, !missing.isEmpty else { return }
-        print("\nOpened what allows \(missing[0].name). Turn Gesture on there.")
+        guard missing[0].name == AccessGuide.name else {
+            print("\nmacOS asks for \(missing[0].name), or System Settings opened where it is turned on.")
+            return
+        }
+        print("\nOpened System Settings, Privacy & Security, \(AccessGuide.name). There:")
+        for (index, step) in AccessGuide.steps.enumerated() { print("  \(index + 1). \(step)") }
     }
 
     private mutating func settings() throws {

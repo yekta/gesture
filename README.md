@@ -22,7 +22,7 @@ Download `Gesture.zip` from the [latest release](https://github.com/yekta/gestur
 curl -fsSL https://raw.githubusercontent.com/yekta/gesture/main/scripts/install.sh | sh
 ```
 
-The first steps walk you through the rest: allowing it under **System Settings → Privacy & Security → Accessibility**, which macOS wants before an app can press shortcuts and move windows, and picking your first gestures. Only emptying the Trash needs one more: macOS asks whether Gesture may control Finder.
+The first steps walk you through the rest: letting it press shortcuts and move windows, and picking your first gestures. macOS keeps that under **System Settings → Privacy & Security**: a switch under **Accessibility**, or from macOS 27 a list called **System & App Protection Override**, where you add Gesture with **+**. Only emptying the Trash needs one more: macOS asks whether Gesture may control Finder.
 
 The app is signed and notarized, so the access stays through updates. It checks for new versions by itself: **Install and Restart** updates it in place.
 

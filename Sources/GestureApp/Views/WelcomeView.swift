@@ -68,15 +68,26 @@ struct WelcomeView: View {
         VStack(spacing: 24) {
             Spacer()
             StepTitle(
-                title: model.hasAccess ? "Gesture has access" : "Allow Accessibility access",
-                detail: model.hasAccess ? "It can press shortcuts and move windows for you." : "macOS asks you to allow this before an app can press shortcuts and move windows for you."
+                title: model.hasAccess ? "Gesture has access" : "Let Gesture do things",
+                detail: model.hasAccess ? "It can press shortcuts and move windows for you." : "macOS wants your OK before an app can press shortcuts and move windows for you."
             )
-            AccessPicture(isOn: model.hasAccess)
+            if AccessGuide.isList, !model.hasAccess {
+                AddPicture()
+            } else {
+                AccessPicture(isOn: model.hasAccess)
+            }
             if !model.hasAccess {
                 VStack(alignment: .leading, spacing: 10) {
-                    Instruction(number: 1, text: "Click Open System Settings below.")
-                    Instruction(number: 2, text: "Find Gesture in the list, and turn on its switch.")
-                    Instruction(number: 3, text: "Come back here. Gesture notices by itself.")
+                    ForEach(Array((["Click Open System Settings below."] + AccessGuide.steps).enumerated()), id: \.offset) { index, step in
+                        Instruction(number: index + 1, text: step)
+                    }
+                }
+                if AccessGuide.isList {
+                    Text("macOS warns the same way about every app that can press keys. Gesture never looks at your data.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Open System Settings", action: Permissions.requestAccessibility)
                     .controlSize(.large)
@@ -243,6 +254,63 @@ private struct Instruction: View {
                 .frame(width: 24, height: 24)
                 .background(.tint.opacity(0.15), in: .circle)
             Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// How Gesture is added in System Settings: from the menu of the + under the list.
+private struct AddPicture: View {
+    @State private var isOpen = false
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            HStack(spacing: 0) {
+                Image(systemName: "plus")
+                    .frame(width: 30, height: 26)
+                    .background(isOpen ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))
+                    .foregroundStyle(isOpen ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                Divider()
+                    .frame(height: 14)
+                Image(systemName: "minus")
+                    .frame(width: 30, height: 26)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(4)
+            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 9))
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.1)) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(AccessGuide.recentlyRequested)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                HStack(spacing: 6) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 20, height: 20)
+                    Text("Gesture")
+                    Spacer(minLength: 40)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.tint, in: .rect(cornerRadius: 6))
+            }
+            .fixedSize()
+            .padding(6)
+            .background(.primary.opacity(0.05), in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.1)) }
+            .opacity(isOpen ? 1 : 0)
+            .scaleEffect(isOpen ? 1 : 0.9, anchor: .bottomLeading)
+        }
+        .accessibilityHidden(true)
+        .task {
+            while !Task.isCancelled {
+                withAnimation(.snappy) { isOpen = true }
+                try? await Task.sleep(for: .seconds(2.6))
+                withAnimation(.snappy) { isOpen = false }
+                try? await Task.sleep(for: .seconds(0.8))
+            }
         }
     }
 }

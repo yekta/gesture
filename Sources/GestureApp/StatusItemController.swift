@@ -51,7 +51,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private var problem: String? {
         switch model.state {
-        case .needsAccessibility: return "Needs Accessibility Access…"
+        case .needsAccessibility: return "Needs Access to Work…"
         case .waitingForBetterTouchTool: return "Waiting for BetterTouchTool to Quit…"
         case .noTrackpad: return "No Trackpad"
         case .working, .paused: return nil

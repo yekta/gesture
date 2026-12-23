@@ -261,7 +261,7 @@ final class AppModel {
     func simulate(_ gesture: Gesture) throws -> [Gesture] {
         switch state {
         case .working, .noTrackpad: break
-        case .needsAccessibility: throw GestureError("Gesture needs Accessibility access first. Run: gesture permissions allow")
+        case .needsAccessibility: throw GestureError("Gesture needs access to press shortcuts and move windows first. Run: gesture permissions allow")
         case .paused: throw GestureError("Gesture is paused. Run: gesture resume")
         case .waitingForBetterTouchTool: throw GestureError("Gesture waits while BetterTouchTool runs. Run: gesture quit-bettertouchtool")
         }
@@ -275,7 +275,7 @@ final class AppModel {
 
     /// Runs actions right away, and says what went wrong.
     func runNow(_ actions: [Action]) async throws {
-        guard hasAccess else { throw GestureError("Gesture needs Accessibility access first. Run: gesture permissions allow") }
+        guard hasAccess else { throw GestureError("Gesture needs access to press shortcuts and move windows first. Run: gesture permissions allow") }
         try await runner.run(actions)
     }
 
@@ -283,7 +283,7 @@ final class AppModel {
 
     var status: AppStatus {
         var permissions = [
-            AppStatus.Permission(name: "Accessibility", reason: "To press shortcuts, move windows and take clicks.", isAllowed: hasAccess, isNeeded: true),
+            AppStatus.Permission(name: AccessGuide.name, reason: "To press shortcuts, move windows and take clicks.", isAllowed: hasAccess, isNeeded: true),
         ]
         permissions.append(.init(name: "Automation of Finder", reason: "To empty the Trash.", isAllowed: hasFinderAccess == true, isNeeded: needsFinderAccess))
         return AppStatus(

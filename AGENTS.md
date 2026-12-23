@@ -34,6 +34,8 @@ file on a Mac's disk. `scripts/build-app.sh` gives them their names.
   `gesture perform`.
 - `BetterTouchTool.swift`: reads BetterTouchTool's gestures from a copy of its database, or from an
   exported preset, by its numbers for triggers and actions.
+- `AccessGuide.swift`: how the access is given on this macOS, in System Settings' own words. macOS 27
+  replaced the switch under Accessibility with a list that apps are added to.
 - `SystemGestures.swift`: the gestures macOS has turned on, to say which are also the user's.
 - `Control.swift`: how the command talks to the app: lines of JSON over a socket in the folder.
 
@@ -92,9 +94,8 @@ Needs a Mac with Xcode 26 or later (for the icon).
     scripts/build-app.sh --open      # builds and opens build/Gesture.app
     swift test                       # the core's tests
 
-The app needs Accessibility access. A local build is signed ad hoc, so each one is a new app to
-macOS: remove the old entry under System Settings → Privacy & Security → Accessibility and add the
-new one. Releases are signed with the Developer ID, so their access stays through updates. Set
+The app needs Accessibility access, which macOS 27 calls System & App Protection Override. A local build is signed ad hoc, so each one is a new app to
+macOS: remove the old entry under System Settings → Privacy & Security and add the new one. Releases are signed with the Developer ID, so their access stays through updates. Set
 `GESTURE_HOME` to a folder of your own to keep a local build off your real gestures.
 
 `build.yml` tests and builds pull requests. On `main`, `release.yml` tests, builds and publishes

@@ -218,8 +218,8 @@ private struct Notices: View {
     var body: some View {
         if !model.hasAccess {
             Notice(
-                title: "Allow Accessibility access",
-                detail: "Turn on Gesture in the list that opens. If it is on already, remove it with − and add it again.",
+                title: "Let Gesture press shortcuts and move windows",
+                detail: AccessGuide.steps.joined(separator: " ") + " If it is there already, remove it with − first.",
                 button: "Open System Settings", action: Permissions.requestAccessibility
             )
         }
