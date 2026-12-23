@@ -187,12 +187,12 @@ public final class ControlServer: @unchecked Sendable {
     public init(handler: @escaping @Sendable (ControlRequest, ControlConnection) -> Void) throws {
         try FileManager.default.createDirectory(at: ConfigStore.folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         unlink(ControlSocket.file.path)
-        descriptor = try ControlSocket.open()
+        let descriptor = try ControlSocket.open()
+        self.descriptor = descriptor
         let bound = try ControlSocket.withAddress { bind(descriptor, $0, $1) }
         guard bound == 0, chmod(ControlSocket.file.path, 0o600) == 0, listen(descriptor, 8) == 0 else {
             throw GestureError("The command line can't reach Gesture: \(String(cString: strerror(errno)))")
         }
-        let descriptor = descriptor
         Thread.detachNewThread {
             while true {
                 let client = accept(descriptor, nil, nil)
