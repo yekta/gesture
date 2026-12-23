@@ -20,12 +20,6 @@ struct MainView: View {
         .frame(minWidth: 480, idealWidth: Self.size.width, maxWidth: .infinity, minHeight: 480, idealHeight: Self.size.height, maxHeight: .infinity)
         .toolbar {
             if model.isWelcomed {
-                ToolbarItem(placement: .navigation) {
-                    Toggle("Gestures on", isOn: Binding(get: { model.config.enabled }, set: { isOn in model.update { $0.enabled = isOn } }))
-                        .toggleStyle(.switch)
-                        .labelsHidden()
-                        .help(model.config.enabled ? "Pause all gestures" : "Turn gestures back on")
-                }
                 ToolbarItem(placement: .principal) {
                     Picker("Page", selection: $model.page) {
                         Text("Gestures").tag(AppModel.Page.gestures)
@@ -71,6 +65,7 @@ private struct GestureList: View {
                 Section {
                     ForEach(section.rules) { rule in
                         GestureRow(model: model, rule: rule) { edited = EditedRule(original: rule) }
+                            .opacity(model.config.enabled ? 1 : 0.5)
                     }
                 } header: {
                     HStack(spacing: 6) {
@@ -85,7 +80,6 @@ private struct GestureList: View {
             }
         }
         .formStyle(.grouped)
-        .opacity(model.config.enabled ? 1 : 0.55)
         .animation(.default, value: model.config.enabled)
     }
 
@@ -216,6 +210,11 @@ private struct Notices: View {
     let model: AppModel
 
     var body: some View {
+        if !model.config.enabled {
+            Notice(title: "Gestures are turned off", detail: "Nothing happens on the trackpad until they are on.", button: "Turn On", symbol: "pause.circle.fill", color: .secondary) {
+                model.update { $0.enabled = true }
+            }
+        }
         if !model.hasAccess {
             Notice(
                 title: "Let Gesture press shortcuts and move windows",
@@ -228,13 +227,6 @@ private struct Notices: View {
                 title: "Waiting for BetterTouchTool to quit",
                 detail: "Both would act on every gesture. Turn off its launch at login too, or it comes back.",
                 button: "Quit BetterTouchTool", action: model.quitBetterTouchTool
-            )
-        }
-        if model.hasAccess, model.needsFinderAccess, model.hasFinderAccess != true {
-            Notice(
-                title: "Allow Gesture to empty the Trash",
-                detail: model.hasFinderAccess == nil ? "macOS asks once whether Gesture may control Finder. Click Allow." : "Turn on Finder under Gesture in the list that opens.",
-                button: model.hasFinderAccess == nil ? "Allow…" : "Open System Settings", action: model.requestFinderAccess
             )
         }
         if !model.conflicts.isEmpty {

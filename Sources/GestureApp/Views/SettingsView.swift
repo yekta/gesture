@@ -10,6 +10,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                Toggle("Gestures on", isOn: Binding(get: { model.config.enabled }, set: { isOn in model.update { $0.enabled = isOn } }))
                 Toggle("Open at login", isOn: Binding(get: { model.launchesAtLogin }, set: { model.setLaunchAtLogin($0) }))
                 if let error = model.loginItemError {
                     Text(error)
